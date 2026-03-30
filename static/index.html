@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coin Smith — PSBT Builder</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace; max-width: 960px; margin: 0 auto; padding: 2rem 1.5rem 4rem; background: #0d1117; color: #c9d1d9; line-height: 1.6; }
+
+  header { text-align: center; margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid #21262d; }
+  h1 { font-size: 1.8rem; font-weight: 700; background: linear-gradient(135deg, #f0883e, #f9826c); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 0.25rem; }
+  header p { color: #8b949e; font-size: 13px; }
+
+  .input-section { margin-bottom: 1.5rem; }
+  .input-section label { display: block; color: #8b949e; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.5rem; }
+  textarea { width: 100%; height: 180px; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 8px; padding: 0.75rem; font-family: inherit; font-size: 13px; resize: vertical; transition: border-color 0.2s; }
+  textarea:focus { outline: none; border-color: #58a6ff; box-shadow: 0 0 0 3px rgba(56,139,253,0.15); }
+
+  .btn-row { display: flex; gap: 0.75rem; align-items: center; margin-top: 0.75rem; }
+  button { background: linear-gradient(135deg, #238636, #2ea043); color: #fff; border: none; padding: 0.6rem 1.8rem; cursor: pointer; font-size: 14px; font-family: inherit; font-weight: 600; border-radius: 8px; transition: all 0.2s; }
+  button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(35,134,54,0.4); }
+  button:active { transform: translateY(0); }
+  .btn-secondary { background: #21262d; border: 1px solid #30363d; font-weight: 400; padding: 0.55rem 1.2rem; }
+  .btn-secondary:hover { background: #30363d; box-shadow: none; }
+
+  #result { margin-top: 1.5rem; }
+
+  .card { background: #161b22; border: 1px solid #21262d; padding: 1rem 1.25rem; margin-bottom: 0.75rem; border-radius: 8px; transition: border-color 0.2s; }
+  .card:hover { border-color: #30363d; }
+  .card-label { color: #8b949e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem; }
+  .card-label .count { background: #30363d; color: #c9d1d9; padding: 1px 7px; border-radius: 10px; font-size: 11px; }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 0.75rem; }
+  .stat { background: #161b22; border: 1px solid #21262d; border-radius: 8px; padding: 0.75rem 1rem; text-align: center; }
+  .stat .stat-val { color: #79c0ff; font-size: 1.1rem; font-weight: 600; }
+  .stat .stat-lbl { color: #8b949e; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+
+  .value { color: #79c0ff; }
+  .addr { color: #8b949e; font-size: 12px; }
+
+  .input-row, .output-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid #21262d; font-size: 13px; }
+  .input-row:last-child, .output-row:last-child { border-bottom: none; }
+  .txid { color: #8b949e; font-size: 12px; }
+  .sats { color: #79c0ff; font-weight: 600; }
+  .script-badge { background: #1c2128; color: #8b949e; padding: 2px 8px; border-radius: 4px; font-size: 11px; border: 1px solid #30363d; }
+
+  .change-badge { background: #1f6feb; color: #fff; padding: 2px 8px; font-size: 11px; border-radius: 4px; font-weight: 600; }
+  .payment-badge { background: #21262d; color: #c9d1d9; padding: 2px 8px; font-size: 11px; border-radius: 4px; }
+
+  .warning-pill { background: rgba(240,136,62,0.1); border: 1px solid #f0883e; color: #f0883e; padding: 4px 12px; font-size: 12px; display: inline-block; border-radius: 20px; margin: 2px 4px 2px 0; font-weight: 600; }
+  .ok-pill { background: rgba(86,211,100,0.1); border: 1px solid #56d364; color: #56d364; padding: 4px 12px; font-size: 12px; display: inline-block; border-radius: 20px; }
+
+  .rbf-on { color: #f0883e; }
+  .rbf-off { color: #56d364; }
+  .lt-val { color: #d2a8ff; }
+
+  .psbt-box { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 0.75rem; word-break: break-all; white-space: pre-wrap; font-size: 11px; color: #8b949e; max-height: 120px; overflow-y: auto; }
+
+  .err { color: #f85149; background: rgba(248,81,73,0.1); border: 1px solid rgba(248,81,73,0.3); padding: 0.75rem 1rem; border-radius: 8px; }
+  .loading { color: #8b949e; text-align: center; padding: 2rem; }
+
+  .flow-arrow { text-align: center; color: #30363d; font-size: 18px; margin: 0.25rem 0; }
+
+  @media (max-width: 600px) {
+    .stat-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Coin Smith</h1>
+  <p>Bitcoin PSBT Transaction Builder</p>
+</header>
+
+<div class="input-section">
+  <label>Fixture JSON</label>
+  <textarea id="fixture" placeholder='{"network":"mainnet","utxos":[...],"payments":[...],"change":{...},"fee_rate_sat_vb":5}'></textarea>
+  <div class="btn-row">
+    <button onclick="buildPsbt()">Build PSBT</button>
+    <button class="btn-secondary" onclick="loadSample()">Load Sample</button>
+  </div>
+</div>
+
+<div id="result"></div>
+
+<script>
+const SAMPLE = {
+  "network": "mainnet",
+  "utxos": [{"txid":"1111111111111111111111111111111111111111111111111111111111111111","vout":0,"value_sats":100000,"script_pubkey_hex":"00141111111111111111111111111111111111111111","script_type":"p2wpkh","address":"bc1qzyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3h8ffkz"}],
+  "payments": [{"address":"bc1qyysjzgfpyysjzgfpyysjzgfpyysjzgfpf7224r","script_pubkey_hex":"00142121212121212121212121212121212121212121","script_type":"p2wpkh","value_sats":70000}],
+  "change": {"address":"bc1qxycnzvf3xycnzvf3xycnzvf3xycnzvf36suk2s","script_pubkey_hex":"00143131313131313131313131313131313131313131","script_type":"p2wpkh"},
+  "fee_rate_sat_vb": 5,
+  "rbf": true,
+  "current_height": 860000,
+  "policy": {"max_inputs": 5}
+};
+
+function loadSample() {
+  document.getElementById('fixture').value = JSON.stringify(SAMPLE, null, 2);
+}
+
+function fmtSats(n) {
+  return n.toLocaleString();
+}
+
+async function buildPsbt() {
+  const fixture = document.getElementById('fixture').value.trim();
+  const out = document.getElementById('result');
+  out.innerHTML = '<div class="loading">Building transaction...</div>';
+
+  let body;
+  try { body = JSON.parse(fixture); }
+  catch(e) { out.innerHTML = `<div class="err">Invalid JSON: ${e.message}</div>`; return; }
+
+  try {
+    const resp = await fetch('/api/build', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await resp.json();
+    if (!data.ok) {
+      out.innerHTML = `<div class="err">${data.error?.code} — ${data.error?.message}</div>`;
+      return;
+    }
+    renderReport(data, out);
+  } catch(e) {
+    out.innerHTML = `<div class="err">Request failed: ${e.message}</div>`;
+  }
+}
+
+function renderReport(d, out) {
+  const totalIn = d.selected_inputs.reduce((s, u) => s + u.value_sats, 0);
+  const totalOut = d.outputs.reduce((s, o) => s + o.value_sats, 0);
+
+  const inputs = d.selected_inputs.map(u =>
+    `<div class="input-row">
+      <span class="script-badge">${u.script_type}</span>
+      <span class="sats">${fmtSats(u.value_sats)}</span> sats
+      <span class="txid">${u.txid.slice(0,10)}...:${u.vout}</span>
+    </div>`
+  ).join('');
+
+  const outputs = d.outputs.map(o => {
+    const badge = o.is_change
+      ? '<span class="change-badge">change</span>'
+      : '<span class="payment-badge">payment</span>';
+    return `<div class="output-row">
+      ${badge}
+      <span class="script-badge">${o.script_type}</span>
+      <span class="sats">${fmtSats(o.value_sats)}</span> sats
+      <span class="addr">${o.address.slice(0,20)}...</span>
+    </div>`;
+  }).join('');
+
+  const warnings = d.warnings.length
+    ? d.warnings.map(w => `<span class="warning-pill">${w.code}</span>`).join(' ')
+    : '<span class="ok-pill">No warnings</span>';
+
+  const rbfClass = d.rbf_signaling ? 'rbf-on' : 'rbf-off';
+  const rbfLabel = d.rbf_signaling ? 'Enabled' : 'Disabled';
+
+  const comparison = d.strategy_comparison ? d.strategy_comparison.map(s =>
+    `<div class="output-row" style="${s.selected ? 'background:#0d2818' : ''}">
+      <span class="${s.selected ? 'ok-pill' : 'script-badge'}">${s.selected ? 'chosen' : 'alt'}</span>
+      <span style="flex:1">${s.name}</span>
+      <span class="sats">${s.inputs}</span> inputs
+      <span class="sats">${fmtSats(s.fee_sats)}</span> fee
+      <span style="color:#8b949e">${fmtSats(s.waste)} waste</span>
+    </div>`
+  ).join('') : '';
+
+  out.innerHTML = `
+    <div class="stat-grid">
+      <div class="stat">
+        <div class="stat-val">${fmtSats(d.fee_sats)}</div>
+        <div class="stat-lbl">Fee (sats)</div>
+      </div>
+      <div class="stat">
+        <div class="stat-val">${d.fee_rate_sat_vb.toFixed(2)}</div>
+        <div class="stat-lbl">sat/vbyte</div>
+      </div>
+      <div class="stat">
+        <div class="stat-val">${d.vbytes}</div>
+        <div class="stat-lbl">vbytes</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Selected Inputs <span class="count">${d.selected_inputs.length}</span> <span style="margin-left:auto;color:#56d364;font-size:12px">${fmtSats(totalIn)} sats</span></div>
+      ${inputs}
+    </div>
+
+    <div class="flow-arrow">&#x25BC;</div>
+
+    <div class="card">
+      <div class="card-label">Outputs <span class="count">${d.outputs.length}</span> <span style="margin-left:auto;color:#79c0ff;font-size:12px">${fmtSats(totalOut)} sats</span></div>
+      ${outputs}
+    </div>
+
+    <div class="card" style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+      <div>
+        <div class="card-label">RBF Signaling</div>
+        <div class="${rbfClass}" style="font-weight:600">${rbfLabel}</div>
+      </div>
+      <div>
+        <div class="card-label">Locktime</div>
+        <div><span class="lt-val">${d.locktime}</span> <span style="color:#8b949e;font-size:12px">(${d.locktime_type})</span></div>
+      </div>
+    </div>
+
+    <div class="card" style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+      <div>
+        <div class="card-label">Strategy</div>
+        <div class="value">${d.strategy}</div>
+      </div>
+      <div>
+        <div class="card-label">Network</div>
+        <div class="value">${d.network}</div>
+      </div>
+    </div>
+
+    ${comparison ? `<div class="card">
+      <div class="card-label">Strategy Comparison</div>
+      ${comparison}
+    </div>` : ''}
+
+    <div class="card">
+      <div class="card-label">Warnings</div>
+      <div style="margin-top:0.25rem">${warnings}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">PSBT (Base64)</div>
+      <div class="psbt-box">${d.psbt_base64}</div>
+    </div>
+  `;
+}
+</script>
+</body>
+</html>
